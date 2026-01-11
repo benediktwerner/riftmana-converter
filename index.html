@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Riftmana to Cardnexus Converter</title>
+
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: Arial, Helvetica, sans-serif;
+      }
+
+      body {
+        padding: 0 1em;
+      }
+
+      .flex-cols {
+        margin-top: 1em;
+        width: 100%;
+        display: flex;
+        gap: 1.5em;
+      }
+
+      .space-between {
+        justify-content: space-between;
+      }
+
+      textarea {
+        flex-grow: 1;
+        height: calc(100vh - 200px);
+      }
+
+      .error {
+        color: red;
+        margin-top: 1em;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Riftmana to CardNexus Converter</h1>
+    <div class="flex-cols space-between">
+      <span>
+        <label>Upload Riftmana CSV:</label>
+        <input type="file" accept="text/csv" multiple onchange="uploadFile(event)" />
+      </span>
+      <button onclick="convert()">Convert</button>
+      <button onclick="downloadOutput()">Download CardNexus CSV</button>
+    </div>
+    <div class="error" id="error"></div>
+    <div class="flex-cols">
+      <textarea
+        id="riftmana"
+        placeholder="Paste Riftmana CSV Export here:
+
+Normal Qty,Foil Qty,Card Name,Card ID,Set,Color,Rarity,Normal Price,Foil Price
+1,1,Blazing Scorcher,OGN-001,Origins,Fury,Common,0.02,0.21
+3,0,Brazen Buccaneer,OGN-002,Origins,Fury,Common,0.03,0.00
+2,2,Chemtech Enforcer,OGN-003,Origins,Fury,Common,0.03,0.16"
+      ></textarea>
+      <textarea id="cardnexus" placeholder="CardNexus Output will appear here" disabled></textarea>
+    </div>
+
+    <script>
+      const HEADER_LINE = "Normal Qty,Foil Qty,Card Name,Card ID,Set,Color,Rarity,Normal Price,Foil Price";
+
+      const error = document.getElementById("error");
+      const riftmana = document.getElementById("riftmana");
+      const cardnexus = document.getElementById("cardnexus");
+
+      const NAME_MAPPING = {
+        "Get Excited!": "Get Excited",
+        Recruit: "Recruit (ZN)",
+        "Recruit v2": "Recruit (DE)",
+        "Recruit v3": "Recruit (NX)",
+      };
+
+      function convertSetToExpansion(set, line) {
+        switch (set) {
+          case "Origins":
+            return "Origins - Main Set";
+          case "Riftbound Promotional Cards":
+            return "Origins - Promo Cards";
+          case "Proving Grounds":
+            return "Origins - Proving Grounds";
+          default:
+            error.textContent = "Unknown set: " + set + " in line " + line;
+            return "Unknown Set";
+        }
+      }
+
+      function uploadFile(event) {
+        const output = [];
+        const count = event.target.files.length;
+        for (const file of event.target.files) {
+          const reader = new FileReader();
+          reader.onload = () => {
+            output.push(reader.result);
+            if (output.length === count) {
+              riftmana.value = output.join("\n\n");
+            }
+          };
+          reader.readAsText(file);
+        }
+      }
+
+      function convert() {
+        /** @type string */
+        const input = riftmana.value.trim();
+        const lines = input.split(/\n/g);
+        const output = ["Print Number,Name,Quantity,Expansion,Finish,Condition,Language"];
+
+        error.textContent = "";
+
+        for (const i in lines) {
+          const line = lines[i];
+
+          if (line.trim().length === 0 || line.trim() === HEADER_LINE) {
+            continue;
+          }
+
+          const [normalQty, foilQty, name, id, set] = line.trim().split(/,/g);
+          const expansion = convertSetToExpansion(set, i + 2);
+          const number = id.split("-")[1];
+
+          if (normalQty !== "0") {
+            output.push(`${number},${name},${normalQty},${expansion},Standard,Near Mint,English`);
+          }
+          if (foilQty !== "0") {
+            output.push(`${number},${name},${foilQty},${expansion},Foil,Near Mint,English`);
+          }
+        }
+
+        cardnexus.value = output.join("\n");
+      }
+
+      function downloadOutput() {
+        convert();
+
+        const blob = new Blob([cardnexus.value], { type: "text/csv" });
+        const elem = window.document.createElement("a");
+        const url = URL.createObjectURL(blob);
+        elem.href = url;
+        elem.download = "cardnexus.csv";
+        document.body.appendChild(elem);
+        elem.click();
+        document.body.removeChild(elem);
+        URL.revokeObjectURL(url);
+      }
+    </script>
+  </body>
+</html>
